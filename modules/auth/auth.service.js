@@ -1,6 +1,8 @@
 import mongoose from "mongoose";
 import User from "../../models/User.model.js";
 import Hostel from "../../models/Hostel.model.js";
+import { generateAccessToken, generateRefreshToken } from "../../utils/jwt.js";
+// import ApiError from "../../utils/ApiError.js";
 
 export const signupService = async (payload) => {
   const session = await mongoose.startSession();
@@ -54,6 +56,43 @@ export const signupService = async (payload) => {
     session.endSession();
     // console.error("Signup Service Error:", error);
     throw error;
-    
   }
+};
+
+export const loginService = async ({ email, password }) => {
+  const user = await User.findOne({ email }).select("+password");
+
+  if (!user) {
+    throw new ApiError(401, "Invalid email or password");
+  }
+
+  if (!user.isActive) {
+    throw new ApiError(403, "User account is disabled");
+  }
+
+  const isMatch = await user.comparePassword(password);
+  if (!isMatch) {
+    throw new ApiError(401, "Invalid email or password");
+  }
+
+  const payload = {
+    userId: user._id,
+    role: user.role,
+    hostelId: user.hostelId,
+  };
+
+  const accessToken = generateAccessToken(payload);
+  const refreshToken = generateRefreshToken(payload);
+
+  return {
+    accessToken,
+    refreshToken,
+    user: {
+      id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      hostelId: user.hostelId,
+    },
+  };
 };
